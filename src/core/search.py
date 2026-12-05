@@ -23,7 +23,7 @@ def _match(record,query):
         return SUBSTR
 
     # 拼音首字母匹配
-    if record.pinyin_head and query in record.pinyin_head:
+    if record.pinyin_head and record.pinyin_head.startswith(query):
         return PINYIN
 
     # 拼音全拼匹配

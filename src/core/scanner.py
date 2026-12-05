@@ -24,7 +24,7 @@ def scan_dir(dir):
         record=FileRecord(
             path=file,
             name=file.name,
-            datetime=datetime.fromtimestamp(stat.st_atime),
+            datetime=datetime.fromtimestamp(stat.st_mtime),
             size=stat.st_size,
             fmt=file.suffix.lstrip('.').lower()
         )
