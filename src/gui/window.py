@@ -11,7 +11,7 @@ from PySide6.QtWidgets import (
     QListWidget, QFileDialog, QMessageBox,
     QStackedWidget
 )
-from PySide6.QtCore import Qt, QStandardPaths
+from PySide6.QtCore import Qt, QStandardPaths, QSettings
 
 from core.scanner import scan_dir
 from core.indexer import save_index, load_index
@@ -39,15 +39,18 @@ class MainWindow(QMainWindow):
             )
         )
         app_data.mkdir(parents=True, exist_ok=True)
-        self.index_path = app_data / "index.json"
 
         # 使用 QSettings 保存扫描目录
-        from PySide6.QtCore import QSettings
         self.settings = QSettings("FileSearch", "FileSearch")
+        saved_path = self.settings.value("index_path", "")
 
-        self.scan_dirs = self.settings.value(
-            "scan_dirs", [], type=list
-        )
+        if saved_path:
+             self.index_path = Path(saved_path)
+        else:
+            self.index_path = app_data / "index.json"
+
+        # 读取扫描目录
+        self.scan_dirs = self.settings.value("scan_dirs", [], type=list)
 
         self.init_ui()
         self.set_style()
@@ -82,9 +85,11 @@ class MainWindow(QMainWindow):
 
         self.search_btn = self.create_nav_button("文件搜索")
         self.folder_btn = self.create_nav_button("目录管理")
+        self.index_btn = self.create_nav_button("索引管理")
 
         sidebar_layout.addWidget(self.search_btn)
         sidebar_layout.addWidget(self.folder_btn)
+        sidebar_layout.addWidget(self.index_btn)
         sidebar_layout.addStretch()
 
         # 页面切换
@@ -92,15 +97,20 @@ class MainWindow(QMainWindow):
 
         self.search_page = self.create_search_page()
         self.folder_page = self.create_folder_page()
+        self.index_page = self.create_index_page()
 
         self.pages.addWidget(self.search_page)
         self.pages.addWidget(self.folder_page)
+        self.pages.addWidget(self.index_page)
 
         self.search_btn.clicked.connect(
             lambda: self.pages.setCurrentIndex(0)
         )
         self.folder_btn.clicked.connect(
             lambda: self.pages.setCurrentIndex(1)
+        )
+        self.index_btn.clicked.connect(
+            lambda: self.pages.setCurrentIndex(2)
         )
 
         main_layout.addWidget(sidebar)
@@ -250,6 +260,53 @@ class MainWindow(QMainWindow):
 
         return page
 
+    # ---------------- 索引管理页面 ----------------
+    def create_index_page(self):
+        page = QWidget()
+        page.setObjectName("content")
+
+        layout = QVBoxLayout(page)
+        layout.setContentsMargins(35, 30, 35, 30)
+        layout.setSpacing(20)
+
+        title = QLabel("索引管理")
+        title.setObjectName("page_title")
+        layout.addWidget(title)
+
+        description = QLabel("查看和管理当前文件索引")
+        description.setObjectName("description")
+        layout.addWidget(description)
+
+        self.index_count_label = QLabel()
+        self.index_count_label.setObjectName("description")
+        layout.addWidget(self.index_count_label)
+
+        self.index_folder_label = QLabel()
+        self.index_folder_label.setObjectName("description")
+        layout.addWidget(self.index_folder_label)
+
+        self.index_path_label = QLabel()
+        self.index_path_label.setObjectName("description")
+        self.index_path_label.setWordWrap(True)
+        layout.addWidget(self.index_path_label)
+
+        layout.addSpacing(20)
+
+        self.change_path_btn = QPushButton("修改保存位置")
+        self.delete_index_btn = QPushButton("删除索引文件")
+
+        self.change_path_btn.clicked.connect(self.change_index_path)
+        self.delete_index_btn.clicked.connect(self.delete_index_file)
+
+        layout.addWidget(self.change_path_btn)
+        layout.addWidget(self.delete_index_btn)
+
+        layout.addStretch()
+
+        self.update_index_info()
+
+        return page
+
     # ---------------- 目录操作 ----------------
 
     def add_folder(self):
@@ -272,6 +329,7 @@ class MainWindow(QMainWindow):
         self.settings.setValue(
             "scan_dirs", self.scan_dirs
         )
+        self.update_index_info()
 
     def remove_folder(self):
         row = self.folder_list.currentRow()
@@ -288,6 +346,7 @@ class MainWindow(QMainWindow):
         self.settings.setValue(
             "scan_dirs", self.scan_dirs
         )
+        self.update_index_info()
 
     # ---------------- 扫描与索引 ----------------
 
@@ -327,7 +386,9 @@ class MainWindow(QMainWindow):
 
             self.records = list(records_by_path.values())
 
+            self.index_path.parent.mkdir(parents=True,exist_ok=True)
             save_index(self.records, self.index_path)
+            self.update_index_info()
 
             self.scan_status.setText(
                 f"扫描完成，共找到 {len(self.records)} 个文件"
@@ -360,12 +421,109 @@ class MainWindow(QMainWindow):
             self.scan_status.setText(
                 f"已加载 {len(self.records)} 个文件的索引"
             )
+            self.update_index_info()
         except FileNotFoundError:
             self.records = []
         except Exception as e:
             self.records = []
             QMessageBox.warning(
                 self, "索引加载失败", str(e)
+            )
+
+    def update_index_info(self):
+        """更新索引管理页面的信息"""
+        if not hasattr(self, "index_count_label"):
+            return
+
+        self.index_count_label.setText(
+            f"当前已为{len(self.records)}个文件建立索引"
+        )
+
+        self.index_folder_label.setText(
+            f"已添加扫描目录数量：{len(self.scan_dirs)}"
+        )
+
+        self.index_path_label.setText(
+            f"当前索引保存位置：{self.index_path}"
+        )
+
+    def change_index_path(self):
+        path, _ = QFileDialog.getSaveFileName(
+            self,
+            "选择索引保存位置",
+            str(self.index_path),
+            "JSON 文件 (*.json)"
+        )
+
+        if not path:
+            return
+
+        new_path = Path(path)
+
+        if new_path.suffix.lower() != ".json":
+            new_path = new_path.with_suffix(".json")
+
+        if new_path.resolve() == self.index_path.resolve():
+            return
+
+        self.index_path = new_path
+
+        settings = QSettings("FileSearch", "FileSearch")
+        settings.setValue("index_path", str(self.index_path))
+
+        self.update_index_info()
+
+        QMessageBox.information(
+            self,
+            "修改成功",
+            f"新的索引保存位置：\n{self.index_path}\n\n"
+            "注意：原索引文件未删除"
+        )
+
+    def delete_index_file(self):
+        if not self.index_path.exists():
+            QMessageBox.warning(
+                self,
+                "提示",
+                "当前索引文件不存在。"
+            )
+            return
+
+        reply = QMessageBox.question(
+            self,
+            "确认删除",
+            f"确定删除当前索引文件吗？\n\n"
+            f"{self.index_path}\n\n"
+            "这不会删除目录中的原始文件和扫描目录。",
+            QMessageBox.StandardButton.Yes |
+            QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No
+        )
+
+        if reply != QMessageBox.StandardButton.Yes:
+            return
+
+        try:
+            self.index_path.unlink()
+
+            self.records = []
+
+            if hasattr(self, "result_table"):
+                self.result_table.setRowCount(0)
+
+            self.update_index_info()
+
+            QMessageBox.information(
+                self,
+                "删除成功",
+                "索引文件已删除。"
+            )
+
+        except Exception as e:
+            QMessageBox.critical(
+                self,
+                "删除失败",
+                str(e)
             )
 
     # ---------------- 搜索操作 ----------------
