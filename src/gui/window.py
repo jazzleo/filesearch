@@ -9,9 +9,9 @@ from PySide6.QtWidgets import (
     QLabel, QPushButton, QLineEdit, QFrame,
     QTableWidget, QTableWidgetItem, QHeaderView,
     QListWidget, QFileDialog, QMessageBox,
-    QStackedWidget
+    QStackedWidget, QStyle
 )
-from PySide6.QtCore import Qt, QStandardPaths, QSettings
+from PySide6.QtCore import Qt, QStandardPaths, QSettings, QSize
 
 from core.scanner import scan_dir
 from core.indexer import save_index, load_index
@@ -60,9 +60,48 @@ class MainWindow(QMainWindow):
         central = QWidget()
         self.setCentralWidget(central)
 
-        main_layout = QHBoxLayout(central)
-        main_layout.setContentsMargins(0, 0, 0, 0)
-        main_layout.setSpacing(0)
+        # 整体垂直布局
+        root_layout = QVBoxLayout(central)
+        root_layout.setContentsMargins(0, 0, 0, 0)
+        root_layout.setSpacing(0)
+
+        # ---------- 顶部 Header ----------
+        header = QFrame()
+        header.setObjectName("header")
+        header.setFixedHeight(100)
+
+        header_layout = QHBoxLayout(header)
+        header_layout.setContentsMargins(25, 15, 25, 15)
+        header_layout.setSpacing(15)
+
+        logo_icon = QLabel("⌕")
+        logo_icon.setObjectName("logo_icon")
+        logo_icon.setFixedSize(65, 65)
+        logo_icon.setAlignment(Qt.AlignmentFlag.AlignCenter)
+
+        logo_info = QVBoxLayout()
+        logo_info.setSpacing(2)
+
+        logo = QLabel("FileSearch")
+        logo.setObjectName("logo")
+
+        subtitle = QLabel("本地文件搜索")
+        subtitle.setObjectName("subtitle")
+
+        logo_info.addWidget(logo)
+        logo_info.addWidget(subtitle)
+
+        header_layout.addWidget(logo_icon)
+        header_layout.addLayout(logo_info)
+        header_layout.addStretch()
+
+        root_layout.addWidget(header)
+
+        # ---------- 主体区域 ----------
+        body = QWidget()
+        body_layout = QHBoxLayout(body)
+        body_layout.setContentsMargins(0, 0, 0, 0)
+        body_layout.setSpacing(0)
 
         # 左侧导航栏
         sidebar = QFrame()
@@ -73,15 +112,11 @@ class MainWindow(QMainWindow):
         sidebar_layout.setContentsMargins(20, 25, 20, 20)
         sidebar_layout.setSpacing(12)
 
-        logo = QLabel("FileSearch")
-        logo.setObjectName("logo")
-        sidebar_layout.addWidget(logo)
+        workspace_label = QLabel("菜单")
+        workspace_label.setObjectName("workspace_label")
+        sidebar_layout.addWidget(workspace_label)
 
-        subtitle = QLabel("本地文件搜索工具")
-        subtitle.setObjectName("subtitle")
-        sidebar_layout.addWidget(subtitle)
-
-        sidebar_layout.addSpacing(30)
+        sidebar_layout.addSpacing(8)
 
         self.search_btn = self.create_nav_button("文件搜索")
         self.folder_btn = self.create_nav_button("目录管理")
@@ -90,9 +125,10 @@ class MainWindow(QMainWindow):
         sidebar_layout.addWidget(self.search_btn)
         sidebar_layout.addWidget(self.folder_btn)
         sidebar_layout.addWidget(self.index_btn)
+
         sidebar_layout.addStretch()
 
-        # 页面切换
+        # 页面区域
         self.pages = QStackedWidget()
 
         self.search_page = self.create_search_page()
@@ -103,25 +139,51 @@ class MainWindow(QMainWindow):
         self.pages.addWidget(self.folder_page)
         self.pages.addWidget(self.index_page)
 
-        self.search_btn.clicked.connect(
-            lambda: self.pages.setCurrentIndex(0)
-        )
-        self.folder_btn.clicked.connect(
-            lambda: self.pages.setCurrentIndex(1)
-        )
-        self.index_btn.clicked.connect(
-            lambda: self.pages.setCurrentIndex(2)
-        )
+        self.search_btn.clicked.connect(lambda: self.switch_page(0))
+        self.folder_btn.clicked.connect(lambda: self.switch_page(1))
+        self.index_btn.clicked.connect(lambda: self.switch_page(2))
 
-        main_layout.addWidget(sidebar)
-        main_layout.addWidget(self.pages)
+        # 默认选中文件搜索
+        self.switch_page(0)
+
+        body_layout.addWidget(sidebar)
+        body_layout.addWidget(self.pages, 1)
+
+        root_layout.addWidget(body, 1)
 
     def create_nav_button(self, text):
         button = QPushButton(text)
         button.setObjectName("nav_button")
         button.setCursor(Qt.CursorShape.PointingHandCursor)
-        button.setMinimumHeight(42)
+        button.setMinimumHeight(55)
+        button.setCheckable(True)
+        button.setIconSize(QSize(20, 20))
+
+        style = self.style()
+
+        if "目录" in text:
+            button.setIcon(
+                style.standardIcon(QStyle.StandardPixmap.SP_DirIcon)
+            )
+        elif "索引" in text:
+            button.setIcon(
+                style.standardIcon(QStyle.StandardPixmap.SP_FileIcon)
+            )
+        elif "搜索" in text:
+            button.setIcon(
+                style.standardIcon(QStyle.StandardPixmap.SP_FileDialogContentsView)
+            )
+
         return button
+
+    def switch_page(self, index):
+        # 切换页面
+        self.pages.setCurrentIndex(index)
+
+        # 更新导航按钮状态
+        self.search_btn.setChecked(index == 0)
+        self.folder_btn.setChecked(index == 1)
+        self.index_btn.setChecked(index == 2)
 
     # ---------------- 搜索页面 ----------------
 
@@ -142,6 +204,49 @@ class MainWindow(QMainWindow):
         )
         description.setObjectName("description")
         layout.addWidget(description)
+        
+        # ---------- 文件统计卡片 ----------
+        stats_layout = QHBoxLayout()
+        stats_layout.setSpacing(15)
+
+        # 已索引文件卡片
+        file_card = QFrame()
+        file_card.setObjectName("stat_card")
+
+        file_layout = QVBoxLayout(file_card)
+        file_layout.setContentsMargins(20, 15, 20, 15)
+        file_layout.setSpacing(5)
+
+        file_title = QLabel("已索引文件")
+        file_title.setObjectName("stat_title")
+
+        self.search_file_count = QLabel("0")
+        self.search_file_count.setObjectName("stat_value")
+
+        file_layout.addWidget(file_title)
+        file_layout.addWidget(self.search_file_count)
+
+        # 已添加目录卡片
+        folder_card = QFrame()
+        folder_card.setObjectName("stat_card")
+
+        folder_layout = QVBoxLayout(folder_card)
+        folder_layout.setContentsMargins(20, 15, 20, 15)
+        folder_layout.setSpacing(5)
+
+        folder_title = QLabel("已添加扫描目录")
+        folder_title.setObjectName("stat_title")
+
+        self.search_folder_count = QLabel("0")
+        self.search_folder_count.setObjectName("stat_value")
+
+        folder_layout.addWidget(folder_title)
+        folder_layout.addWidget(self.search_folder_count)
+
+        stats_layout.addWidget(file_card)
+        stats_layout.addWidget(folder_card)
+
+        layout.addLayout(stats_layout)
 
         search_layout = QHBoxLayout()
 
@@ -149,11 +254,11 @@ class MainWindow(QMainWindow):
         self.search_input.setPlaceholderText(
             "输入文件名或拼音进行搜索……"
         )
-        self.search_input.setMinimumHeight(45)
+        self.search_input.setMinimumHeight(50)
 
         self.search_button = QPushButton("搜索")
         self.search_button.setObjectName("search_button")
-        self.search_button.setFixedSize(90, 45)
+        self.search_button.setFixedSize(90, 50)
 
         self.search_button.clicked.connect(self.do_search)
         self.search_input.returnPressed.connect(self.do_search)
@@ -163,17 +268,23 @@ class MainWindow(QMainWindow):
 
         layout.addLayout(search_layout)
 
+        # 搜索结果区域标题
+        result_title = QLabel("搜索结果")
+        result_title.setObjectName("section_title")
+        layout.addWidget(result_title)
+
         self.result_label = QLabel("等待搜索")
         self.result_label.setObjectName("description")
         layout.addWidget(self.result_label)
 
+        # 创建搜索结果表格
         self.result_table = QTableWidget(0, 4)
+        self.result_table.setMinimumHeight(280)
+        self.result_table.verticalHeader().setDefaultSectionSize(48)
+        self.result_table.setShowGrid(False)
+
         self.result_table.setHorizontalHeaderLabels(
             ["文件名称", "文件类型", "修改时间", "文件大小"]
-        )
-
-        self.result_table.horizontalHeader().setSectionResizeMode(
-            0, QHeaderView.ResizeMode.Stretch
         )
 
         header = self.result_table.horizontalHeader()
@@ -277,23 +388,32 @@ class MainWindow(QMainWindow):
         description.setObjectName("description")
         layout.addWidget(description)
 
+        # 文件数量卡片
         self.index_count_label = QLabel()
-        self.index_count_label.setObjectName("description")
+        self.index_count_label.setObjectName("index_value")
+        self.index_count_label.setMinimumHeight(55)
         layout.addWidget(self.index_count_label)
 
+        # 目录数量卡片
         self.index_folder_label = QLabel()
-        self.index_folder_label.setObjectName("description")
+        self.index_folder_label.setObjectName("index_value")
+        self.index_folder_label.setMinimumHeight(55)
         layout.addWidget(self.index_folder_label)
 
+        # 索引保存路径卡片
         self.index_path_label = QLabel()
-        self.index_path_label.setObjectName("description")
+        self.index_path_label.setObjectName("index_value")
         self.index_path_label.setWordWrap(True)
+        self.index_path_label.setMinimumHeight(55)
         layout.addWidget(self.index_path_label)
 
-        layout.addSpacing(20)
+        layout.addSpacing(15)
 
         self.change_path_btn = QPushButton("修改保存位置")
         self.delete_index_btn = QPushButton("删除索引文件")
+
+        self.change_path_btn.setMinimumHeight(42)
+        self.delete_index_btn.setMinimumHeight(42)
 
         self.change_path_btn.clicked.connect(self.change_index_path)
         self.delete_index_btn.clicked.connect(self.delete_index_file)
@@ -446,6 +566,17 @@ class MainWindow(QMainWindow):
         self.index_path_label.setText(
             f"当前索引保存位置：{self.index_path}"
         )
+
+        # 同步更新搜索页面的统计数据
+        if hasattr(self, "search_file_count"):
+            self.search_file_count.setText(
+                str(len(self.records))
+            )
+
+        if hasattr(self, "search_folder_count"):
+            self.search_folder_count.setText(
+                str(len(self.scan_dirs))
+            )
 
     def change_index_path(self):
         path, _ = QFileDialog.getSaveFileName(
@@ -633,137 +764,279 @@ class MainWindow(QMainWindow):
             return f"{size / 1024 ** 3:.2f} GB"
 
     # ---------------- 样式 ----------------
-
     def set_style(self):
         self.setStyleSheet("""
+            /* 主窗口 */
             QMainWindow {
-                background-color: #F5F7FB;
+                background-color: #F3F5F9;
             }
 
-            #sidebar {
-                background-color: #182235;
+            /* 顶部标题栏 */
+            #header {
+                background-color: #172338;
             }
 
-            #logo {
+            /* Logo 图标 */
+            #logo_icon {
+                background-color: #4169D5;
                 color: white;
-                font-size: 25px;
+                border-radius: 18px;
+                font-size: 48px;
                 font-weight: bold;
             }
 
-            #subtitle {
-                color: #9AA7BA;
-                font-size: 12px;
+            /* Logo 名称 */
+            #logo {
+                color: white;
+                font-size: 23px;
+                font-weight: bold;
             }
 
+            /* 顶部副标题 */
+            #subtitle {
+                color: #AAB6C8;
+                font-size: 14px;
+            }
+
+            /* 左侧导航栏 */
+            #sidebar {
+                background-color: #213047;
+            }
+
+            /* 菜单标题 */
+            #workspace_label {
+                color: #AAB6C8;
+                font-size: 15px;
+                font-weight: bold;
+            }
+
+            /* 导航按钮 */
             #nav_button {
                 background-color: transparent;
                 color: #C4CDDA;
                 border: none;
                 border-radius: 8px;
                 text-align: left;
-                padding-left: 15px;
-                font-size: 14px;
+                padding-left: 18px;
+                font-size: 15px;
+                min-height: 45px;
+                spacing: 12px;
             }
 
             #nav_button:hover {
-                background-color: #2A3A53;
+                background-color: #30425D;
                 color: white;
             }
 
-            #content {
-                background-color: #F5F7FB;
-            }
-
-            #page_title {
-                color: #182235;
-                font-size: 27px;
+            /* 当前选中的导航按钮 */
+            #nav_button:checked {
+                background-color: #4169D5;
+                color: white;
                 font-weight: bold;
             }
 
+            /* 选中状态下鼠标悬停 */
+            #nav_button:checked:hover {
+                background-color: #3458BD;
+                color: white;
+            }
+
+            /* 页面背景 */
+            #content {
+                background-color: #F3F5F9;
+            }
+
+            /* 页面标题 */
+            #page_title {
+                color: #172338;
+                font-size: 30px;
+                font-weight: bold;
+            }
+
+            /* 页面说明文字 */
             #description {
-                color: #8490A2;
+                color: #778397;
+                font-size: 14px;
+            }
+
+            /* 统计卡片 */
+            #stat_card {
+                background-color: white;
+                border: 1px solid #E8ECF2;
+                border-radius: 12px;
+            }
+
+            /* 统计卡片标题 */
+            #stat_title {
+                color: #778397;
                 font-size: 13px;
             }
 
+            /* 统计数字 */
+            #stat_value {
+                color: #4169D5;
+                font-size: 28px;
+                font-weight: bold;
+            }
+
+            /* 搜索结果标题 */
+            #section_title {
+                color: #172338;
+                font-size: 18px;
+                font-weight: bold;
+            }
+
+            /* 搜索按钮 */
             #search_button {
-                background-color: #4778E8;
+                background-color: #4169D5;
                 color: white;
                 border: none;
-                border-radius: 9px;
-                font-size: 14px;
+                border-radius: 10px;
+                font-size: 15px;
                 font-weight: bold;
-                padding: 10px 18px;
+                padding: 10px 22px;
             }
 
             #search_button:hover {
-                background-color: #3566D6;
+                background-color: #3458BD;
             }
 
+            #search_button:pressed {
+                background-color: #29499F;
+            }
+
+            /* 输入框 */
             QLineEdit {
                 background-color: white;
-                border: 1px solid #DCE2EA;
-                border-radius: 9px;
-                padding: 0 15px;
-                font-size: 14px;
+                border: 1px solid #E0E5ED;
+                border-radius: 12px;
+                padding: 0 18px;
+                font-size: 15px;
                 color: #263449;
+                selection-background-color: #4169D5;
             }
 
             QLineEdit:focus {
-                border: 1px solid #4778E8;
+                border: 1px solid #4169D5;
+                background-color: white;
             }
 
+            /* 目录列表 */
             QListWidget {
                 background-color: white;
-                border: 1px solid #E3E8EF;
-                border-radius: 10px;
-                padding: 8px;
+                border: 1px solid #E5E9F0;
+                border-radius: 12px;
+                padding: 10px;
                 color: #263449;
+                font-size: 14px;
+                outline: none;
             }
 
+            QListWidget::item {
+                padding: 13px 12px;
+                border-radius: 8px;
+                margin: 3px 0;
+            }
+
+            QListWidget::item:hover {
+                background-color: #F5F8FE;
+            }
+
+            QListWidget::item:selected {
+                background-color: #EAF0FC;
+                color: #3566D6;
+            }
+
+            /* 搜索结果表格 */
             QTableWidget {
                 background-color: white;
-                border: 1px solid #E3E8EF;
-                border-radius: 10px;
-                gridline-color: #EDF0F5;
+                border: 1px solid #E5E9F0;
+                border-radius: 12px;
+                gridline-color: transparent;
                 color: #263449;
-                font-size: 13px;
+                font-size: 14px;
+                selection-background-color: #EAF0FC;
+                selection-color: #263449;
+                outline: none;
+            }
+
+            QTableWidget::item {
+                padding: 10px 12px;
+                border-bottom: 1px solid #F0F2F6;
+            }
+
+            QTableWidget::item:hover {
+                background-color: #F5F8FE;
+            }
+
+            QTableWidget::item:selected {
+                background-color: #EAF0FC;
+                color: #3566D6;
             }
 
             QHeaderView::section {
-                background-color: #F0F3F8;
+                background-color: #F3F5F9;
                 color: #526176;
                 border: none;
-                padding: 12px;
+                border-bottom: 1px solid #E5E9F0;
+                padding: 14px 12px;
                 font-weight: bold;
+                font-size: 13px;
             }
 
-            /* 普通按钮默认状态 */
+            /* 普通按钮 */
             QPushButton {
                 background-color: #FFFFFF;
                 color: #344054;
                 border: 1px solid #DCE2EA;
-                border-radius: 8px;
+                border-radius: 9px;
                 padding: 9px 16px;
                 font-size: 14px;
             }
 
-            /* 鼠标悬停 */
             QPushButton:hover {
                 background-color: #EAF0FC;
-                border: 1px solid #4778E8;
+                border: 1px solid #4169D5;
                 color: #3566D6;
             }
 
-            /* 鼠标按下 */
             QPushButton:pressed {
                 background-color: #D8E4FA;
                 border: 1px solid #3566D6;
             }
 
-            /* 禁用状态 */
             QPushButton:disabled {
                 background-color: #F0F2F5;
                 color: #A0A8B5;
                 border: 1px solid #E3E6EB;
+            }
+
+            /* 右键菜单 */
+            QMenu {
+                background-color: white;
+                border: 1px solid #E5E9F0;
+                border-radius: 8px;
+                padding: 5px;
+            }
+
+            QMenu::item {
+                padding: 8px 25px;
+                color: #344054;
+                border-radius: 5px;
+            }
+
+            QMenu::item:selected {
+                background-color: #EAF0FC;
+                color: #3566D6;
+            }
+
+            #index_value {
+                background-color: white;
+                color: #263449;
+                border: 1px solid #E5E9F0;
+                border-radius: 12px;
+                padding: 12px 16px;
+                font-size: 15px;
+                font-weight: bold;
             }
         """)
