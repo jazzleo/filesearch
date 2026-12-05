@@ -1,5 +1,7 @@
-﻿
-import sys
+﻿import sys
+from PySide6.QtGui import QDesktopServices
+from PySide6.QtCore import QUrl
+from PySide6.QtWidgets import QMenu
 from pathlib import Path
 
 from PySide6.QtWidgets import (
@@ -18,7 +20,6 @@ from core.pinyin_helper import (
     get_pinyin_full,
     get_pinyin_head
 )
-
 
 class MainWindow(QMainWindow):
     def __init__(self):
@@ -184,6 +185,12 @@ class MainWindow(QMainWindow):
         )
         self.result_table.setAlternatingRowColors(True)
         self.result_table.verticalHeader().setVisible(False)
+        # 双击打开文件
+        self.result_table.cellDoubleClicked.connect(self.open_file)
+
+        # 启用右键菜单
+        self.result_table.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        self.result_table.customContextMenuRequested.connect(self.show_context_menu)
 
         layout.addWidget(self.result_table)
 
@@ -377,6 +384,7 @@ class MainWindow(QMainWindow):
             return
 
         results = search(self.records, query)
+        self.displayed_records = [result.record for result in results]
 
         self.result_table.setRowCount(0)
 
@@ -400,6 +408,60 @@ class MainWindow(QMainWindow):
         self.result_label.setText(
             f"找到 {len(results)} 个匹配文件"
         )
+
+    # ---------------- 双击打开+右键菜单功能 ----------------
+
+    def open_file(self, row, column):
+        if row >= len(self.displayed_records):
+            return
+
+        record = self.displayed_records[row]
+        path = record.path
+
+        if not path.exists():
+            QMessageBox.warning(
+                self, "文件不存在",
+                f"找不到文件：\n{path}"
+            )
+            return
+
+        QDesktopServices.openUrl(QUrl.fromLocalFile(str(path)))
+
+    def show_context_menu(self, pos):
+        row = self.result_table.indexAt(pos).row()
+
+        if row < 0:
+            return
+
+        menu = QMenu(self)
+
+        open_action = menu.addAction("打开文件")
+        folder_action = menu.addAction("打开所在目录")
+        copy_action = menu.addAction("复制文件路径")
+
+        action = menu.exec(self.result_table.viewport().mapToGlobal(pos))
+
+        record = self.displayed_records[row]
+        path = record.path
+
+        if action == open_action:
+            self.open_file(row, 0)
+
+        elif action == folder_action:
+            if not path.exists():
+                QMessageBox.warning(
+                    self, "文件不存在",
+                    f"找不到文件：\n{path}"
+                )
+                return
+
+            QDesktopServices.openUrl(QUrl.fromLocalFile(str(path.parent)))
+
+        elif action == copy_action:
+            from PySide6.QtWidgets import QApplication
+
+            QApplication.clipboard().setText(str(path))
+
 
     @staticmethod
     def format_size(size):
