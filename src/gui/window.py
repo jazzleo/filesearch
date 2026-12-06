@@ -1,31 +1,34 @@
 ﻿import sys
-from PySide6.QtGui import QDesktopServices
-from PySide6.QtCore import QUrl
-from PySide6.QtWidgets import QMenu
 from pathlib import Path
-
+from PySide6.QtGui import QDesktopServices, QIcon
 from PySide6.QtWidgets import (
     QMainWindow, QWidget, QHBoxLayout, QVBoxLayout,
     QLabel, QPushButton, QLineEdit, QFrame,
-    QTableWidget, QTableWidgetItem, QHeaderView,
+    QTableWidget, QTableWidgetItem, QHeaderView, QMenu,
     QListWidget, QFileDialog, QMessageBox,
-    QStackedWidget, QStyle
+    QStackedWidget, QStyle, QApplication
 )
-from PySide6.QtCore import Qt, QStandardPaths, QSettings, QSize
-
+from PySide6.QtCore import Qt, QStandardPaths, QSettings, QSize, QUrl
 from core.scanner import scan_dir
 from core.indexer import save_index, load_index
 from core.search import search
-from core.pinyin_helper import (
-    get_pinyin_full,
-    get_pinyin_head
-)
+from core.pinyin_helper import get_pinyin_full, get_pinyin_head
+
+
+def resource_path(relative_path):
+    if getattr(sys, "frozen", False):
+        base_path = Path(sys._MEIPASS)
+    else:
+        base_path = Path(__file__).resolve().parents[2]
+
+    return str(base_path / relative_path)
 
 class MainWindow(QMainWindow):
     def __init__(self):
         super().__init__()
 
-        self.setWindowTitle("文件搜索工具")
+        self.setWindowIcon(QIcon(resource_path("app.ico")))
+        self.setWindowTitle("FileSearch文件搜索助手")
         self.resize(1100, 700)
         self.setMinimumSize(850, 550)
 
@@ -162,22 +165,15 @@ class MainWindow(QMainWindow):
         style = self.style()
 
         if "目录" in text:
-            button.setIcon(
-                style.standardIcon(QStyle.StandardPixmap.SP_DirIcon)
-            )
+            button.setIcon(style.standardIcon(QStyle.StandardPixmap.SP_DirIcon))
         elif "索引" in text:
-            button.setIcon(
-                style.standardIcon(QStyle.StandardPixmap.SP_FileIcon)
-            )
+            button.setIcon(style.standardIcon(QStyle.StandardPixmap.SP_FileIcon))
         elif "搜索" in text:
-            button.setIcon(
-                style.standardIcon(QStyle.StandardPixmap.SP_FileDialogContentsView)
-            )
-
+            button.setIcon(style.standardIcon(QStyle.StandardPixmap.SP_FileDialogContentsView))
         return button
-
+    
+    # 切换页面
     def switch_page(self, index):
-        # 切换页面
         self.pages.setCurrentIndex(index)
 
         # 更新导航按钮状态
@@ -186,7 +182,6 @@ class MainWindow(QMainWindow):
         self.index_btn.setChecked(index == 2)
 
     # ---------------- 搜索页面 ----------------
-
     def create_search_page(self):
         page = QWidget()
         page.setObjectName("content")
@@ -199,9 +194,7 @@ class MainWindow(QMainWindow):
         title.setObjectName("page_title")
         layout.addWidget(title)
 
-        description = QLabel(
-            "支持中文、拼音全拼和拼音首字母搜索"
-        )
+        description = QLabel("支持中文、拼音全拼和拼音首字母搜索")
         description.setObjectName("description")
         layout.addWidget(description)
         
@@ -251,9 +244,7 @@ class MainWindow(QMainWindow):
         search_layout = QHBoxLayout()
 
         self.search_input = QLineEdit()
-        self.search_input.setPlaceholderText(
-            "输入文件名或拼音进行搜索……"
-        )
+        self.search_input.setPlaceholderText("输入文件名或拼音进行搜索……")
         self.search_input.setMinimumHeight(50)
 
         self.search_button = QPushButton("搜索")
@@ -298,9 +289,7 @@ class MainWindow(QMainWindow):
         self.result_table.setColumnWidth(2, 200)
         self.result_table.setColumnWidth(3, 120)
 
-        self.result_table.setEditTriggers(
-            QTableWidget.EditTrigger.NoEditTriggers
-        )
+        self.result_table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
         self.result_table.setSelectionBehavior(
             QTableWidget.SelectionBehavior.SelectRows
         )
@@ -314,11 +303,9 @@ class MainWindow(QMainWindow):
         self.result_table.customContextMenuRequested.connect(self.show_context_menu)
 
         layout.addWidget(self.result_table)
-
         return page
 
     # ---------------- 目录管理页面 ----------------
-
     def create_folder_page(self):
         page = QWidget()
         page.setObjectName("content")
@@ -331,9 +318,7 @@ class MainWindow(QMainWindow):
         title.setObjectName("page_title")
         layout.addWidget(title)
 
-        description = QLabel(
-            "添加需要扫描的文件夹，可以同时管理多个目录"
-        )
+        description = QLabel("添加需要扫描的文件夹，可以同时管理多个目录")
         description.setObjectName("description")
         layout.addWidget(description)
 
@@ -353,9 +338,7 @@ class MainWindow(QMainWindow):
         self.scan_button.setObjectName("search_button")
 
         self.add_folder_btn.clicked.connect(self.add_folder)
-        self.remove_folder_btn.clicked.connect(
-            self.remove_folder
-        )
+        self.remove_folder_btn.clicked.connect(self.remove_folder)
         self.scan_button.clicked.connect(self.scan_all)
 
         button_layout.addWidget(self.add_folder_btn)
@@ -405,13 +388,12 @@ class MainWindow(QMainWindow):
         self.index_path_label.setObjectName("index_value")
         self.index_path_label.setWordWrap(True)
         self.index_path_label.setMinimumHeight(55)
-        layout.addWidget(self.index_path_label)
 
+        layout.addWidget(self.index_path_label)
         layout.addSpacing(15)
 
         self.change_path_btn = QPushButton("修改保存位置")
         self.delete_index_btn = QPushButton("删除索引文件")
-
         self.change_path_btn.setMinimumHeight(42)
         self.delete_index_btn.setMinimumHeight(42)
 
@@ -420,61 +402,47 @@ class MainWindow(QMainWindow):
 
         layout.addWidget(self.change_path_btn)
         layout.addWidget(self.delete_index_btn)
-
         layout.addStretch()
 
         self.update_index_info()
 
         return page
 
-    # ---------------- 目录操作 ----------------
-
+    # ---------------- 添加目录 ----------------
     def add_folder(self):
-        folder = QFileDialog.getExistingDirectory(
-            self, "选择扫描目录"
-        )
+        folder = QFileDialog.getExistingDirectory(self, "选择扫描目录")
 
         if not folder:
             return
 
         if folder in self.scan_dirs:
-            QMessageBox.information(
-                self, "提示", "该目录已经添加"
-            )
+            QMessageBox.information(self, "提示", "该目录已经添加")
             return
 
         self.scan_dirs.append(folder)
         self.folder_list.addItem(folder)
 
-        self.settings.setValue(
-            "scan_dirs", self.scan_dirs
-        )
+        self.settings.setValue("scan_dirs", self.scan_dirs)
         self.update_index_info()
 
+    # ---------------- 删除目录 ----------------
     def remove_folder(self):
         row = self.folder_list.currentRow()
 
         if row < 0:
-            QMessageBox.information(
-                self, "提示", "请先选择一个目录"
-            )
+            QMessageBox.information(self, "提示", "请先选择一个目录")
             return
 
         self.scan_dirs.pop(row)
         self.folder_list.takeItem(row)
 
-        self.settings.setValue(
-            "scan_dirs", self.scan_dirs
-        )
+        self.settings.setValue("scan_dirs", self.scan_dirs)
         self.update_index_info()
 
-    # ---------------- 扫描与索引 ----------------
-
+    # ---------------- 扫描目录 ----------------
     def scan_all(self):
         if not self.scan_dirs:
-            QMessageBox.warning(
-                self, "提示", "请先添加扫描目录"
-            )
+            QMessageBox.warning(self, "提示", "请先添加扫描目录")
             return
 
         records_by_path = {}
@@ -490,12 +458,8 @@ class MainWindow(QMainWindow):
 
                     for record in records:
                         # 生成拼音
-                        record.pinyin_full = get_pinyin_full(
-                            record.name
-                        )
-                        record.pinyin_head = get_pinyin_head(
-                            record.name
-                        )
+                        record.pinyin_full = get_pinyin_full(record.name)
+                        record.pinyin_head = get_pinyin_head(record.name)
 
                         # 按绝对路径去重
                         key = str(record.path.resolve())
@@ -510,74 +474,52 @@ class MainWindow(QMainWindow):
             save_index(self.records, self.index_path)
             self.update_index_info()
 
-            self.scan_status.setText(
-                f"扫描完成，共找到 {len(self.records)} 个文件"
-            )
+            self.scan_status.setText(f"扫描完成，共找到 {len(self.records)} 个文件")
 
             QMessageBox.information(
                 self,
                 "扫描完成",
                 f"共找到 {len(self.records)} 个文件。\n"
                 f"索引已保存到：\n{self.index_path}"
-                + (
-                    "\n\n部分目录扫描失败：\n"
-                    + "\n".join(errors)
-                    if errors else ""
-                )
+                + ("\n\n部分目录扫描失败：\n" + "\n".join(errors)if errors else "")
             )
 
         except Exception as e:
-            QMessageBox.critical(
-                self, "扫描失败", str(e)
-            )
+            QMessageBox.critical(self, "扫描失败", str(e))
             self.scan_status.setText("扫描失败")
 
         finally:
             self.scan_button.setEnabled(True)
 
+    # ---------------- 加载索引 ----------------
     def load_existing_index(self):
         try:
             self.records = load_index(self.index_path)
-            self.scan_status.setText(
-                f"已加载 {len(self.records)} 个文件的索引"
-            )
+            self.scan_status.setText(f"已加载 {len(self.records)} 个文件的索引")
             self.update_index_info()
         except FileNotFoundError:
             self.records = []
         except Exception as e:
             self.records = []
-            QMessageBox.warning(
-                self, "索引加载失败", str(e)
-            )
+            QMessageBox.warning(self, "索引加载失败", str(e))
 
+    # ---------------- 更新索引信息 ----------------
     def update_index_info(self):
-        """更新索引管理页面的信息"""
         if not hasattr(self, "index_count_label"):
             return
 
-        self.index_count_label.setText(
-            f"当前已为{len(self.records)}个文件建立索引"
-        )
-
-        self.index_folder_label.setText(
-            f"已添加扫描目录数量：{len(self.scan_dirs)}"
-        )
-
-        self.index_path_label.setText(
-            f"当前索引保存位置：{self.index_path}"
-        )
+        self.index_count_label.setText(f"当前已为{len(self.records)}个文件建立索引")
+        self.index_folder_label.setText(f"已添加扫描目录数量：{len(self.scan_dirs)}")
+        self.index_path_label.setText(f"当前索引保存位置：{self.index_path}")
 
         # 同步更新搜索页面的统计数据
         if hasattr(self, "search_file_count"):
-            self.search_file_count.setText(
-                str(len(self.records))
-            )
+            self.search_file_count.setText(str(len(self.records)))
 
         if hasattr(self, "search_folder_count"):
-            self.search_folder_count.setText(
-                str(len(self.scan_dirs))
-            )
+            self.search_folder_count.setText(str(len(self.scan_dirs)))
 
+    # ---------------- 修改索引保存位置 ----------------
     def change_index_path(self):
         path, _ = QFileDialog.getSaveFileName(
             self,
@@ -603,7 +545,6 @@ class MainWindow(QMainWindow):
         settings.setValue("index_path", str(self.index_path))
 
         self.update_index_info()
-
         QMessageBox.information(
             self,
             "修改成功",
@@ -611,13 +552,10 @@ class MainWindow(QMainWindow):
             "注意：原索引文件未删除"
         )
 
+    # ---------------- 删除索引 ----------------
     def delete_index_file(self):
         if not self.index_path.exists():
-            QMessageBox.warning(
-                self,
-                "提示",
-                "当前索引文件不存在。"
-            )
+            QMessageBox.warning(self,"提示","当前索引文件不存在。")
             return
 
         reply = QMessageBox.question(
@@ -643,22 +581,12 @@ class MainWindow(QMainWindow):
                 self.result_table.setRowCount(0)
 
             self.update_index_info()
-
-            QMessageBox.information(
-                self,
-                "删除成功",
-                "索引文件已删除。"
-            )
+            QMessageBox.information(self,"删除成功","索引文件已删除。")
 
         except Exception as e:
-            QMessageBox.critical(
-                self,
-                "删除失败",
-                str(e)
-            )
+            QMessageBox.critical(self,"删除失败",str(e))
 
     # ---------------- 搜索操作 ----------------
-
     def do_search(self):
         query = self.search_input.text().strip()
 
@@ -667,9 +595,7 @@ class MainWindow(QMainWindow):
             return
 
         if not self.records:
-            self.result_label.setText(
-                "当前没有索引，请先到目录管理页面扫描文件"
-            )
+            self.result_label.setText("当前没有索引，请先到目录管理页面扫描文件")
             return
 
         results = search(self.records, query)
@@ -694,12 +620,9 @@ class MainWindow(QMainWindow):
                 item.setToolTip(str(value))
                 self.result_table.setItem(row, column, item)
 
-        self.result_label.setText(
-            f"找到 {len(results)} 个匹配文件"
-        )
+        self.result_label.setText(f"找到 {len(results)} 个匹配文件")
 
-    # ---------------- 双击打开+右键菜单功能 ----------------
-
+    # ---------------- 双击打开 ----------------
     def open_file(self, row, column):
         if row >= len(self.displayed_records):
             return
@@ -708,14 +631,12 @@ class MainWindow(QMainWindow):
         path = record.path
 
         if not path.exists():
-            QMessageBox.warning(
-                self, "文件不存在",
-                f"找不到文件：\n{path}"
-            )
+            QMessageBox.warning(self, "文件不存在",f"找不到文件：\n{path}")
             return
 
         QDesktopServices.openUrl(QUrl.fromLocalFile(str(path)))
 
+    # ---------------- 右键菜单 ----------------
     def show_context_menu(self, pos):
         row = self.result_table.indexAt(pos).row()
 
@@ -738,19 +659,13 @@ class MainWindow(QMainWindow):
 
         elif action == folder_action:
             if not path.exists():
-                QMessageBox.warning(
-                    self, "文件不存在",
-                    f"找不到文件：\n{path}"
-                )
+                QMessageBox.warning(self, "文件不存在",f"找不到文件：\n{path}")
                 return
 
             QDesktopServices.openUrl(QUrl.fromLocalFile(str(path.parent)))
 
         elif action == copy_action:
-            from PySide6.QtWidgets import QApplication
-
             QApplication.clipboard().setText(str(path))
-
 
     @staticmethod
     def format_size(size):
@@ -916,6 +831,7 @@ class MainWindow(QMainWindow):
                 selection-background-color: #4169D5;
             }
 
+            /* 选中输入框 */
             QLineEdit:focus {
                 border: 1px solid #4169D5;
                 background-color: white;

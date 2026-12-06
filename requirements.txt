@@ -1,2 +1,4 @@
 pypinyin
 PySide6
+PyInstaller
+Pillow
