@@ -16,8 +16,3 @@ class FileRecord:
 class SearchResult:
     record:FileRecord
     match:str
-
-@dataclass
-class Index:
-    count:int
-    cost:float
